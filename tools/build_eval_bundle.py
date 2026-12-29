@@ -104,8 +104,8 @@ def discover(include_legacy=False):
 def dedup_query_lines(q):
     """Remove duplicate query lines. Grouping same-speaker blocks in P2 can join a message,
     its re-sent corrected version and an apology into one query. Only near-duplicate
-    adjacent lines and pure apology lines are removed; the meaning is unchanged.
-    题面按行去重: 只删近重复的相邻行与纯道歉行, 不改语义。
+    adjacent lines with matching numbers and pure apology lines are removed.
+    题面按行去重: 只删数字一致的近重复相邻行与纯道歉行。
     """
     import difflib
     lines = [x.strip() for x in (q or '').split('\n') if x.strip()]
@@ -113,8 +113,10 @@ def dedup_query_lines(q):
     for ln in lines:
         if re.fullmatch(r'@?\s*bot\s*[，,]?\s*(抱歉|不好意思)[，,]?\s*(打错字了?|说错了?|口误)[。.！!]?', ln):
             continue  # pure apology line
-        if any(difflib.SequenceMatcher(None, ln, p).ratio() > 0.85 for p in out):
-            continue  # near-duplicate of an earlier line
+        # A one-digit correction to a time or amount can still be highly similar.
+        if (out and re.findall(r'\d+', ln) == re.findall(r'\d+', out[-1])
+                and difflib.SequenceMatcher(None, ln, out[-1]).ratio() > 0.85):
+            continue
         out.append(ln)
     return '\n'.join(out) if out else (q or '')
 
