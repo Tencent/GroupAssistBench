@@ -95,7 +95,7 @@ def audit_missing(query, anchors, profile):
 
 
 def process_position(d, msgs, profile, by_turn, prof_by_turn, turn, query, raw_anchors, by,
-                     bot_turns=frozenset(), src_turn=None):
+                     bot_turns=frozenset(), src_turn=None, block_turns=None):
     ok, rejected = [], []
     is_model = by.startswith('model:')
     for e in raw_anchors:
@@ -113,7 +113,7 @@ def process_position(d, msgs, profile, by_turn, prof_by_turn, turn, query, raw_a
         # 故保留但标记 bot_sourced: RT2 不取作素材, 闸门提示人工确认。
         if is_model and e['turn'] in bot_turns:
             e['bot_sourced'] = True
-        if is_model and src_turn is not None and e['turn'] == src_turn:
+        if is_model and (e['turn'] == src_turn or e['turn'] in (block_turns or ())):
             e['reject'] = 'anchor_is_query_itself'  # an anchor that is the request itself carries no information
             rejected.append(e)
             continue
@@ -265,7 +265,8 @@ def main():
             row = process_position(d, msgs, profile, by_turn, prof_by_turn,
                                    c['turn'], c['query'], v.get('anchors') or [],
                                    by=f'model:main({MODEL_MAIN})',
-                                   bot_turns=bot_turns, src_turn=c.get('src_turn'))
+                                   bot_turns=bot_turns, src_turn=c.get('src_turn'),
+                                   block_turns=c.get('block_turns'))
             wrote = append_if_absent(res_p, row)
             # A skipped turn means another process already wrote it; this result is discarded,
             # but the fact is printed rather than hidden.
