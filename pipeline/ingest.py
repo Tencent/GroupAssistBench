@@ -10,6 +10,7 @@
 # Usage (package root): python3 pipeline/ingest.py <gid> [--no-profile]
 # P1 接入(JSONL 输入): JSONL 群聊记录 → 消息时间线、成员档案、会话分段。除可选的档案抽取外不调模型。
 import json, os, re, sys, time
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from pipeline.contract import ROOT, load_annotations
@@ -55,12 +56,19 @@ def build_segments(msgs, gap_min=GAP_MIN):
     segs, cur = [], []
     prev = None
     for m in msgs:
-        t = time.mktime(time.strptime(m['ts'][:19], '%Y-%m-%dT%H:%M:%S')) if m.get('ts') else None
-        if cur and prev and t and (t - prev) > gap_min * 60:
+        t = None
+        if m.get('ts'):
+            stamp = datetime.fromisoformat(m['ts'].replace('Z', '+00:00'))
+            # For offset-free logs, compare wall times without host DST adjustments.
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+            t = stamp.timestamp()
+        if cur and prev is not None and t is not None and (t - prev) > gap_min * 60:
             segs.append(cur)
             cur = []
         cur.append(m['turn'])
-        prev = t if t else prev
+        if t is not None:
+            prev = t
     if cur:
         segs.append(cur)
     return [{'seg': i, 'turn_from': s[0], 'turn_to': s[-1], 'n': len(s)}
